@@ -4,6 +4,7 @@ metadata:
   name: keyvault
   namespace: default
 spec:
+  azureName: AZURE_NAME_PLACEHOLDER
   location: eastus
   owner:
     name: RESOURCE_GROUP_PLACEHOLDER
@@ -17,3 +18,34 @@ spec:
     networkAcls:
       defaultAction: Deny
       bypass: AzureServices
+---
+apiVersion: network.azure.com/v1api20220701
+kind: PrivateEndpoint
+metadata:
+  name: keyvault-pe
+  namespace: default
+spec:
+  location: eastus
+  owner:
+    name: RESOURCE_GROUP_PLACEHOLDER
+  subnet:
+    reference:
+      armId: SUBNET_ID_PLACEHOLDER
+  privateLinkServiceConnections:
+    - name: keyvault-connection
+      properties:
+        groupIds:
+          - vault
+        privateLinkServiceId: KEYVAULT_RESOURCE_ID_PLACEHOLDER
+---
+apiVersion: network.azure.com/v1api20220701
+kind: PrivateDnsZoneGroup
+metadata:
+  name: keyvault-dnszonegroup
+  namespace: default
+spec:
+  owner:
+    name: PE_NAME_PLACEHOLDER
+  privateDnsZoneConfigs:
+    - name: keyvault-zone
+      privateDnsZoneId: PRIVATE_DNS_ZONE_PLACEHOLDER

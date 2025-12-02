@@ -1,18 +1,13 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Layer 1: Base resource
+# Layer 1: Environment-aware base (base + env defaults combined)
 resources:
-  - ../../../../../bases/azure/keyvault
+  - ../../../../../overlays/dev/keyvault
 
-# Layer 2: Environment defaults + instance overrides
+# Layer 2: Instance-specific overrides
 patches:
-  - path: patches/env-defaults.yaml
-  - path: patches/instance.yaml
-
-# Layer 3: Optional features (include private endpoint)
-components:
-  - ../../../../../components/azure/keyvault-private-endpoint
+  - path: instance.yaml
 
 # Instance uniqueness
 namePrefix: dev01-kv1-
@@ -28,12 +23,23 @@ labels:
 configMapGenerator:
   - name: instance-config
     literals:
+      - azureName=kv-dev01-app1
       - resourceGroup=dev-resources
       - tenantId=your-tenant-id
       - subnetId=/subscriptions/your-subscription-id/resourceGroups/dev-resources/providers/Microsoft.Network/virtualNetworks/dev-vnet/subnets/private-endpoints
       - privateDnsZoneId=/subscriptions/your-subscription-id/resourceGroups/dev-resources/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net
 
 replacements:
+  # Azure resource name (actual name in Azure)
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.azureName
+    targets:
+      - select:
+          kind: Vault
+        fieldPaths:
+          - spec.azureName
   - source:
       kind: ConfigMap
       name: instance-config
