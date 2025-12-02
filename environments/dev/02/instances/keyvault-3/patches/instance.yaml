@@ -1,0 +1,6 @@
+apiVersion: keyvault.azure.com/v1api20230701
+kind: Vault
+metadata:
+  name: keyvault
+  annotations:
+    azure.workload.io/purpose: "KeyVault instance 3 for dev-02"

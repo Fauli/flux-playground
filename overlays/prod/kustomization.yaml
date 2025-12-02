@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: prod
+
+commonLabels:
+  environment: prod
+
+patches:
+  - path: patches/prod-defaults.yaml
+
+configMapGenerator:
+  - name: env-config
+    literals:
+      - tenantId=your-prod-tenant-id
+      - subscriptionId=your-prod-subscription-id

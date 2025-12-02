@@ -1,0 +1,86 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Layer 1: Base resource
+resources:
+  - ../../../../../bases/azure/keyvault
+
+# Layer 2: Environment defaults + instance overrides
+patches:
+  - path: patches/env-defaults.yaml
+  - path: patches/instance.yaml
+
+# Layer 3: Optional features (include private endpoint)
+components:
+  - ../../../../../components/azure/keyvault-private-endpoint
+
+# Instance uniqueness
+namePrefix: dev02-kv2-
+namespace: dev
+
+labels:
+  - pairs:
+      cluster: dev-02
+      instance: keyvault-2
+    includeSelectors: false
+
+# Instance-specific values
+configMapGenerator:
+  - name: instance-config
+    literals:
+      - resourceGroup=dev-resources-2
+      - tenantId=your-tenant-id
+      - subnetId=/subscriptions/your-subscription-id/resourceGroups/dev-resources-2/providers/Microsoft.Network/virtualNetworks/dev-vnet/subnets/private-endpoints
+      - privateDnsZoneId=/subscriptions/your-subscription-id/resourceGroups/dev-resources-2/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net
+
+replacements:
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.resourceGroup
+    targets:
+      - select:
+          kind: Vault
+        fieldPaths:
+          - spec.owner.name
+      - select:
+          kind: PrivateEndpoint
+        fieldPaths:
+          - spec.owner.name
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.tenantId
+    targets:
+      - select:
+          kind: Vault
+        fieldPaths:
+          - spec.properties.tenantId
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.subnetId
+    targets:
+      - select:
+          kind: PrivateEndpoint
+        fieldPaths:
+          - spec.subnet.reference.armId
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.privateDnsZoneId
+    targets:
+      - select:
+          kind: PrivateDnsZoneGroup
+        fieldPaths:
+          - spec.privateDnsZoneConfigs.[name=keyvault-zone].privateDnsZoneId
+  # Cross-resource reference: DNS zone group -> Private Endpoint
+  - source:
+      kind: PrivateEndpoint
+      name: keyvault-pe
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: PrivateDnsZoneGroup
+        fieldPaths:
+          - spec.owner.name

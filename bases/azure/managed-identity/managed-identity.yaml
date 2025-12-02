@@ -1,0 +1,9 @@
+apiVersion: managedidentity.azure.com/v1api20230131
+kind: UserAssignedIdentity
+metadata:
+  name: managedidentity
+  namespace: default
+spec:
+  location: eastus
+  owner:
+    name: RESOURCE_GROUP_PLACEHOLDER

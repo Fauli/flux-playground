@@ -1,0 +1,19 @@
+apiVersion: storage.azure.com/v1api20230101
+kind: StorageAccount
+metadata:
+  name: storageaccount
+  namespace: default
+spec:
+  location: eastus
+  owner:
+    name: RESOURCE_GROUP_PLACEHOLDER
+  kind: StorageV2
+  sku:
+    name: Standard_LRS
+  accessTier: Hot
+  supportsHttpsTrafficOnly: true
+  minimumTlsVersion: TLS1_2
+  allowBlobPublicAccess: false
+  networkAcls:
+    defaultAction: Deny
+    bypass: AzureServices

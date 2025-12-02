@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: dev
+
+commonLabels:
+  environment: dev
+
+patches:
+  - path: patches/dev-defaults.yaml
+
+configMapGenerator:
+  - name: env-config
+    literals:
+      - tenantId=your-dev-tenant-id
+      - subscriptionId=your-dev-subscription-id

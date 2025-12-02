@@ -1,0 +1,19 @@
+apiVersion: keyvault.azure.com/v1api20230701
+kind: Vault
+metadata:
+  name: keyvault
+  namespace: default
+spec:
+  location: eastus
+  owner:
+    name: RESOURCE_GROUP_PLACEHOLDER
+  properties:
+    tenantId: TENANT_ID_PLACEHOLDER
+    sku:
+      family: A
+      name: standard
+    enableSoftDelete: true
+    enableRbacAuthorization: true
+    networkAcls:
+      defaultAction: Deny
+      bypass: AzureServices
