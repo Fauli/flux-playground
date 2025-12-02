@@ -54,17 +54,6 @@ replacements:
         fieldPaths:
           - spec.privateDnsZoneConfigs.[name=blob-zone].privateDnsZoneId
 
-  # Storage Account ARM ID for Diagnostic Settings
-  - source:
-      kind: ConfigMap
-      name: instance-config
-      fieldPath: data.storageAccountArmId
-    targets:
-      - select:
-          kind: DiagnosticSetting
-        fieldPaths:
-          - spec.owner.armId
-
   # Log Analytics Workspace ID for Diagnostic Settings
   - source:
       kind: ConfigMap
@@ -76,6 +65,6 @@ replacements:
         fieldPaths:
           - spec.workspaceId
 
-  # NOTE: Cross-resource references (PE->SA, DnsZoneGroup->PE) must be
-  # defined at the INSTANCE level because they need to run AFTER namePrefix
+  # NOTE: Cross-resource references (PE->SA, DnsZoneGroup->PE, DiagnosticSetting->SA)
+  # must be defined at the INSTANCE level because they need to run AFTER namePrefix
   # is applied. See instance kustomization.yaml for these replacements.

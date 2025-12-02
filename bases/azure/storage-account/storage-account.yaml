@@ -61,7 +61,7 @@ metadata:
   namespace: default
 spec:
   owner:
-    armId: STORAGE_ACCOUNT_ARM_ID_PLACEHOLDER
+    name: STORAGE_ACCOUNT_NAME_PLACEHOLDER
   logs:
     - categoryGroup: allLogs
       enabled: true
