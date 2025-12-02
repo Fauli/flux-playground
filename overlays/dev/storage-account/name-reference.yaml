@@ -1,0 +1,22 @@
+# nameReference configuration for ASO StorageAccount resources
+# This tells Kustomize to update cross-resource references when namePrefix is applied
+
+nameReference:
+  # When StorageAccount name changes, update PrivateEndpoint's reference to it
+  - kind: StorageAccount
+    group: storage.azure.com
+    fieldSpecs:
+      - kind: PrivateEndpoint
+        group: network.azure.com
+        path: spec/privateLinkServiceConnections/privateLinkServiceReference/name
+      - kind: DiagnosticSetting
+        group: insights.azure.com
+        path: spec/owner/name
+
+  # When PrivateEndpoint name changes, update PrivateDnsZoneGroup's owner reference
+  - kind: PrivateEndpoint
+    group: network.azure.com
+    fieldSpecs:
+      - kind: PrivateDnsZoneGroup
+        group: network.azure.com
+        path: spec/owner/name

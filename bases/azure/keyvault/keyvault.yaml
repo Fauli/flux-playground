@@ -36,7 +36,7 @@ spec:
       privateLinkServiceReference:
         group: keyvault.azure.com
         kind: Vault
-        name: KEYVAULT_NAME_PLACEHOLDER
+        name: keyvault
       properties:
         groupIds:
           - vault
@@ -48,7 +48,7 @@ metadata:
   namespace: default
 spec:
   owner:
-    name: PE_NAME_PLACEHOLDER
+    name: keyvault-pe
   privateDnsZoneConfigs:
     - name: keyvault-zone
       privateDnsZoneId: PRIVATE_DNS_ZONE_PLACEHOLDER

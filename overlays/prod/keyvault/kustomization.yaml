@@ -4,5 +4,8 @@ kind: Kustomization
 resources:
   - ../../../bases/azure/keyvault
 
+configurations:
+  - name-reference.yaml
+
 patches:
   - path: prod-defaults.yaml

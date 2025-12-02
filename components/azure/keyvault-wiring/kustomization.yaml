@@ -65,6 +65,6 @@ replacements:
         fieldPaths:
           - spec.privateDnsZoneConfigs.[name=keyvault-zone].privateDnsZoneId
 
-  # NOTE: Cross-resource references (PE->Vault, DnsZoneGroup->PE) must be
-  # defined at the INSTANCE level because they need to run AFTER namePrefix
-  # is applied. See instance kustomization.yaml for these replacements.
+  # NOTE: Cross-resource references (PE->Vault, DnsZoneGroup->PE) are handled
+  # by the nameReference transformer in the overlay's name-reference.yaml file.
+  # This automatically updates references when namePrefix is applied.

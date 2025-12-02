@@ -66,5 +66,5 @@ replacements:
           - spec.workspaceId
 
   # NOTE: Cross-resource references (PE->SA, DnsZoneGroup->PE, DiagnosticSetting->SA)
-  # must be defined at the INSTANCE level because they need to run AFTER namePrefix
-  # is applied. See instance kustomization.yaml for these replacements.
+  # are handled by the nameReference transformer in the overlay's name-reference.yaml
+  # file. This automatically updates references when namePrefix is applied.

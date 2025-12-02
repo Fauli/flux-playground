@@ -37,7 +37,7 @@ spec:
       privateLinkServiceReference:
         group: storage.azure.com
         kind: StorageAccount
-        name: STORAGE_ACCOUNT_NAME_PLACEHOLDER
+        name: storageaccount
       properties:
         groupIds:
           - blob
@@ -49,7 +49,7 @@ metadata:
   namespace: default
 spec:
   owner:
-    name: PE_NAME_PLACEHOLDER
+    name: storageaccount-blob-pe
   privateDnsZoneConfigs:
     - name: blob-zone
       privateDnsZoneId: BLOB_PRIVATE_DNS_ZONE_PLACEHOLDER
@@ -61,7 +61,7 @@ metadata:
   namespace: default
 spec:
   owner:
-    name: STORAGE_ACCOUNT_NAME_PLACEHOLDER
+    name: storageaccount
   logs:
     - categoryGroup: allLogs
       enabled: true

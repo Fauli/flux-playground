@@ -1,0 +1,19 @@
+# nameReference configuration for ASO KeyVault resources
+# This tells Kustomize to update cross-resource references when namePrefix is applied
+
+nameReference:
+  # When Vault name changes, update PrivateEndpoint's reference to it
+  - kind: Vault
+    group: keyvault.azure.com
+    fieldSpecs:
+      - kind: PrivateEndpoint
+        group: network.azure.com
+        path: spec/privateLinkServiceConnections/privateLinkServiceReference/name
+
+  # When PrivateEndpoint name changes, update PrivateDnsZoneGroup's owner reference
+  - kind: PrivateEndpoint
+    group: network.azure.com
+    fieldSpecs:
+      - kind: PrivateDnsZoneGroup
+        group: network.azure.com
+        path: spec/owner/name

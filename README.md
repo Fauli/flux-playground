@@ -18,7 +18,6 @@ This repository solves these issues using a **layered Kustomize composition patt
 │                      INSTANCES                               │
 │  environments/dev/01/instances/keyvault-1/                  │
 │  - namePrefix, namespace, instance-specific config          │
-│  - Cross-resource replacements (PE↔Vault wiring)           │
 └─────────────────────────┬───────────────────────────────────┘
                           │ references
                           ▼
@@ -33,7 +32,7 @@ This repository solves these issues using a **layered Kustomize composition patt
 │                      OVERLAYS                                │
 │  overlays/dev/keyvault/                                     │
 │  - Environment defaults (SKU, retention, tags)              │
-│  - Single source of truth per env + resource type           │
+│  - nameReference config (cross-resource wiring)             │
 └─────────────────────────┬───────────────────────────────────┘
                           │ references
                           ▼
@@ -54,6 +53,8 @@ flux-playground/
 │   │   ├── kustomization.yaml
 │   │   └── keyvault.yaml           # Vault + PrivateEndpoint + PrivateDnsZoneGroup
 │   ├── storage-account/
+│   │   ├── kustomization.yaml
+│   │   └── storage-account.yaml    # SA + PE + DnsZoneGroup + DiagnosticSetting
 │   └── managed-identity/
 │
 ├── components/azure/               # Shared wiring logic
@@ -66,17 +67,21 @@ flux-playground/
 │   ├── dev/
 │   │   ├── keyvault/
 │   │   │   ├── kustomization.yaml  # References base + applies dev-defaults
-│   │   │   └── dev-defaults.yaml   # standard SKU, 30-day retention
+│   │   │   ├── dev-defaults.yaml   # standard SKU, 30-day retention
+│   │   │   └── name-reference.yaml # Cross-resource reference wiring
 │   │   └── storage-account/
 │   │       ├── kustomization.yaml
-│   │       └── dev-defaults.yaml   # Standard_LRS
+│   │       ├── dev-defaults.yaml   # Standard_LRS
+│   │       └── name-reference.yaml
 │   └── prod/
 │       ├── keyvault/
 │       │   ├── kustomization.yaml
-│       │   └── prod-defaults.yaml  # premium SKU, 90-day retention, purge protection
+│       │   ├── prod-defaults.yaml  # premium SKU, 90-day retention
+│       │   └── name-reference.yaml
 │       └── storage-account/
 │           ├── kustomization.yaml
-│           └── prod-defaults.yaml  # Standard_GRS
+│           ├── prod-defaults.yaml  # Standard_GRS
+│           └── name-reference.yaml
 │
 └── environments/                   # Per-cluster configurations
     ├── dev/
@@ -86,7 +91,7 @@ flux-playground/
     │   │       ├── keyvault-1/
     │   │       │   └── kustomization.yaml
     │   │       ├── keyvault-2/
-    │   │       └── storage-1/      # Storage account example
+    │   │       └── storage-1/
     │   └── 02/
     │       └── instances/keyvault-{1,2,3}/
     └── prod/
@@ -169,7 +174,6 @@ configMapGenerator:
       - resourceGroup=your-resource-group
       - subnetId=/subscriptions/.../subnets/private-endpoints
       - blobPrivateDnsZoneId=/subscriptions/.../privatelink.blob.core.windows.net
-      - storageAccountArmId=/subscriptions/.../storageAccounts/stdev01app2
       - logAnalyticsWorkspaceId=/subscriptions/.../workspaces/your-workspace
 ```
 
@@ -188,7 +192,7 @@ resources:
 
 ### KeyVault Instance
 
-Each KeyVault instance `kustomization.yaml` has this structure:
+Each KeyVault instance `kustomization.yaml` is minimal:
 
 ```yaml
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -217,32 +221,13 @@ configMapGenerator:
       - tenantId=your-tenant-id
       - subnetId=/subscriptions/.../subnets/private-endpoints
       - privateDnsZoneId=/subscriptions/.../privatelink.vaultcore.azure.net
-
-# Cross-resource references (must be at instance level)
-replacements:
-  - source:
-      kind: PrivateEndpoint
-      name: keyvault-pe
-      fieldPath: metadata.name
-    targets:
-      - select:
-          kind: PrivateDnsZoneGroup
-        fieldPaths:
-          - spec.owner.name
-  - source:
-      kind: Vault
-      name: keyvault
-      fieldPath: metadata.name
-    targets:
-      - select:
-          kind: PrivateEndpoint
-        fieldPaths:
-          - spec.privateLinkServiceConnections.[name=keyvault-connection].privateLinkServiceReference.name
 ```
+
+Cross-resource references (PE -> Vault, DnsZoneGroup -> PE) are handled automatically by the `nameReference` transformer in the overlay.
 
 ### Storage Account Instance
 
-Each Storage Account instance `kustomization.yaml` has this structure:
+Each Storage Account instance `kustomization.yaml`:
 
 ```yaml
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -270,30 +255,10 @@ configMapGenerator:
       - resourceGroup=dev-resources
       - subnetId=/subscriptions/.../subnets/private-endpoints
       - blobPrivateDnsZoneId=/subscriptions/.../privatelink.blob.core.windows.net
-      - storageAccountArmId=/subscriptions/.../storageAccounts/stdev01app1
       - logAnalyticsWorkspaceId=/subscriptions/.../workspaces/dev-law
-
-# Cross-resource references (must be at instance level)
-replacements:
-  - source:
-      kind: StorageAccount
-      name: storageaccount
-      fieldPath: metadata.name
-    targets:
-      - select:
-          kind: PrivateEndpoint
-        fieldPaths:
-          - spec.privateLinkServiceConnections.[name=blob-connection].privateLinkServiceReference.name
-  - source:
-      kind: PrivateEndpoint
-      name: storageaccount-blob-pe
-      fieldPath: metadata.name
-    targets:
-      - select:
-          kind: PrivateDnsZoneGroup
-        fieldPaths:
-          - spec.owner.name
 ```
+
+Cross-resource references (PE -> SA, DnsZoneGroup -> PE, DiagnosticSetting -> SA) are handled automatically by the `nameReference` transformer.
 
 ## Validation
 
@@ -350,11 +315,37 @@ Each base contains a complete deployable unit:
 
 This approach is simpler than splitting resources when they are **always deployed together**.
 
+### How Cross-Resource References Work
+
+ASO resources often need to reference each other (PE references Vault, DnsZoneGroup references PE). When `namePrefix` is applied, these references must be updated.
+
+**Solution**: The `nameReference` transformer in each overlay automatically updates cross-resource references when `namePrefix` is applied.
+
+```yaml
+# overlays/dev/keyvault/name-reference.yaml
+nameReference:
+  - kind: Vault
+    group: keyvault.azure.com
+    fieldSpecs:
+      - kind: PrivateEndpoint
+        group: network.azure.com
+        path: spec/privateLinkServiceConnections/privateLinkServiceReference/name
+
+  - kind: PrivateEndpoint
+    group: network.azure.com
+    fieldSpecs:
+      - kind: PrivateDnsZoneGroup
+        group: network.azure.com
+        path: spec/owner/name
+```
+
+**Requirement**: The reference value in the base must match the source resource's name exactly (e.g., `spec.owner.name: keyvault-pe` references the PrivateEndpoint named `keyvault-pe`).
+
 ### Why Use a Component for Wiring?
 
-The `keyvault-wiring` component contains replacements that wire ConfigMap values to resource fields. This avoids duplicating ~50 lines of replacement rules in every instance.
+The `keyvault-wiring` component contains replacements that wire ConfigMap values to resource fields. This avoids duplicating replacement rules in every instance.
 
-**Why not put all replacements in the component?** Cross-resource references (PE↔Vault, DnsZoneGroup↔PE) must stay at the instance level because they need to run after `namePrefix` is applied. See [WIRING-SETUP.md](./WIRING-SETUP.md) for details.
+See [WIRING-SETUP.md](./WIRING-SETUP.md) for details.
 
 ### Why Nested Overlays?
 
@@ -400,14 +391,14 @@ If `spec.azureName` is not set, ASO defaults to using the Kubernetes name, which
 
 ### Deprecated Features
 
-- `commonLabels` is deprecated → Use `labels` with `includeSelectors: false`
+- `commonLabels` is deprecated -> Use `labels` with `includeSelectors: false`
 
 ## Extending to New Resource Types
 
-1. Create base: `bases/azure/storage-account/` (include all related resources)
-2. Create wiring component: `components/azure/storage-account-wiring/`
-3. Create overlays: `overlays/dev/storage-account/`, `overlays/prod/storage-account/`
-4. Create instances: `environments/dev/01/instances/storage-app1/`
+1. Create base: `bases/azure/new-resource/` (include all related resources)
+2. Create wiring component: `components/azure/new-resource-wiring/`
+3. Create overlays with `name-reference.yaml`: `overlays/dev/new-resource/`, `overlays/prod/new-resource/`
+4. Create instances: `environments/dev/01/instances/new-resource-1/`
 
 Follow the same patterns as KeyVault.
 
