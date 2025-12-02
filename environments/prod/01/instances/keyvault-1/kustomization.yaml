@@ -1,15 +1,15 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Layer 1: Environment-aware base (base + env defaults combined)
 resources:
   - ../../../../../overlays/prod/keyvault
 
-# Layer 2: Instance-specific overrides
+components:
+  - ../../../../../components/azure/keyvault-wiring
+
 patches:
   - path: instance.yaml
 
-# Instance uniqueness
 namePrefix: prod01-kv1-
 namespace: prod
 
@@ -19,7 +19,6 @@ labels:
       instance: keyvault-1
     includeSelectors: false
 
-# Instance-specific values
 configMapGenerator:
   - name: instance-config
     literals:
@@ -29,58 +28,8 @@ configMapGenerator:
       - subnetId=/subscriptions/your-subscription-id/resourceGroups/prod-resources-1/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/private-endpoints
       - privateDnsZoneId=/subscriptions/your-subscription-id/resourceGroups/prod-resources-1/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net
 
+# Cross-resource references must be at instance level (after namePrefix)
 replacements:
-  # Azure resource name (actual name in Azure)
-  - source:
-      kind: ConfigMap
-      name: instance-config
-      fieldPath: data.azureName
-    targets:
-      - select:
-          kind: Vault
-        fieldPaths:
-          - spec.azureName
-  - source:
-      kind: ConfigMap
-      name: instance-config
-      fieldPath: data.resourceGroup
-    targets:
-      - select:
-          kind: Vault
-        fieldPaths:
-          - spec.owner.name
-      - select:
-          kind: PrivateEndpoint
-        fieldPaths:
-          - spec.owner.name
-  - source:
-      kind: ConfigMap
-      name: instance-config
-      fieldPath: data.tenantId
-    targets:
-      - select:
-          kind: Vault
-        fieldPaths:
-          - spec.properties.tenantId
-  - source:
-      kind: ConfigMap
-      name: instance-config
-      fieldPath: data.subnetId
-    targets:
-      - select:
-          kind: PrivateEndpoint
-        fieldPaths:
-          - spec.subnet.reference.armId
-  - source:
-      kind: ConfigMap
-      name: instance-config
-      fieldPath: data.privateDnsZoneId
-    targets:
-      - select:
-          kind: PrivateDnsZoneGroup
-        fieldPaths:
-          - spec.privateDnsZoneConfigs.[name=keyvault-zone].privateDnsZoneId
-  # Cross-resource reference: DNS zone group -> Private Endpoint
   - source:
       kind: PrivateEndpoint
       name: keyvault-pe
@@ -90,3 +39,12 @@ replacements:
           kind: PrivateDnsZoneGroup
         fieldPaths:
           - spec.owner.name
+  - source:
+      kind: Vault
+      name: keyvault
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: PrivateEndpoint
+        fieldPaths:
+          - spec.privateLinkServiceConnections.[name=keyvault-connection].privateLinkServiceReference.name

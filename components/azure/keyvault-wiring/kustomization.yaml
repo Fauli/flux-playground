@@ -1,0 +1,70 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# This component provides the replacement wiring for KeyVault instances.
+# It connects the instance-config ConfigMap values to the resource fields.
+# Include this component in every KeyVault instance.
+
+replacements:
+  # Azure resource name (actual name in Azure)
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.azureName
+    targets:
+      - select:
+          kind: Vault
+        fieldPaths:
+          - spec.azureName
+
+  # Resource group for all resources
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.resourceGroup
+    targets:
+      - select:
+          kind: Vault
+        fieldPaths:
+          - spec.owner.name
+      - select:
+          kind: PrivateEndpoint
+        fieldPaths:
+          - spec.owner.name
+
+  # Tenant ID for Vault
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.tenantId
+    targets:
+      - select:
+          kind: Vault
+        fieldPaths:
+          - spec.properties.tenantId
+
+  # Subnet for Private Endpoint
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.subnetId
+    targets:
+      - select:
+          kind: PrivateEndpoint
+        fieldPaths:
+          - spec.subnet.reference.armId
+
+  # Private DNS Zone for DNS Zone Group
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.privateDnsZoneId
+    targets:
+      - select:
+          kind: PrivateDnsZoneGroup
+        fieldPaths:
+          - spec.privateDnsZoneConfigs.[name=keyvault-zone].privateDnsZoneId
+
+  # NOTE: Cross-resource references (PE->Vault, DnsZoneGroup->PE) must be
+  # defined at the INSTANCE level because they need to run AFTER namePrefix
+  # is applied. See instance kustomization.yaml for these replacements.
