@@ -7,9 +7,6 @@ resources:
 components:
   - ../../../../../components/azure/keyvault-wiring
 
-patches:
-  - path: instance.yaml
-
 namePrefix: dev01-kv2-
 namespace: dev
 

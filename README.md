@@ -84,8 +84,7 @@ flux-playground/
     │   │   ├── kustomization.yaml  # Cluster entry point (Flux targets this)
     │   │   └── instances/
     │   │       ├── keyvault-1/
-    │   │       │   ├── kustomization.yaml
-    │   │       │   └── instance.yaml
+    │   │       │   └── kustomization.yaml
     │   │       ├── keyvault-2/
     │   │       └── storage-1/      # Storage account example
     │   └── 02/
@@ -127,11 +126,7 @@ configMapGenerator:
 
 **Important**: The `azureName` field sets the actual name of the KeyVault in Azure. This must be globally unique across all Azure subscriptions. The `namePrefix` only affects the Kubernetes resource name.
 
-### 3. Edit `instance.yaml` (optional)
-
-Add instance-specific annotations or overrides.
-
-### 4. Register in cluster kustomization
+### 3. Register in cluster kustomization
 
 Edit `environments/dev/01/kustomization.yaml`:
 ```yaml
@@ -141,7 +136,7 @@ resources:
   - ./instances/keyvault-3  # Add new instance
 ```
 
-### 5. Validate
+### 4. Validate
 
 ```bash
 kustomize build environments/dev/01
@@ -204,9 +199,6 @@ resources:
 
 components:
   - ../../../../../components/azure/keyvault-wiring  # Shared replacements
-
-patches:
-  - path: instance.yaml                       # Instance-specific overrides
 
 namePrefix: dev01-kv1-
 namespace: dev
