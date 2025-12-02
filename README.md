@@ -254,9 +254,6 @@ resources:
 components:
   - ../../../../../components/azure/storage-account-wiring
 
-patches:
-  - path: instance.yaml
-
 namePrefix: dev01-st1-
 namespace: dev
 
