@@ -4,6 +4,7 @@ metadata:
   name: storageaccount
   namespace: default
 spec:
+  azureName: AZURE_NAME_PLACEHOLDER
   location: eastus
   owner:
     name: RESOURCE_GROUP_PLACEHOLDER
@@ -11,9 +12,60 @@ spec:
   sku:
     name: Standard_LRS
   accessTier: Hot
-  supportsHttpsTrafficOnly: true
-  minimumTlsVersion: TLS1_2
   allowBlobPublicAccess: false
+  allowSharedKeyAccess: false
+  minimumTlsVersion: TLS1_2
+  supportsHttpsTrafficOnly: true
   networkAcls:
     defaultAction: Deny
     bypass: AzureServices
+---
+apiVersion: network.azure.com/v1api20220701
+kind: PrivateEndpoint
+metadata:
+  name: storageaccount-blob-pe
+  namespace: default
+spec:
+  location: eastus
+  owner:
+    name: RESOURCE_GROUP_PLACEHOLDER
+  subnet:
+    reference:
+      armId: SUBNET_ID_PLACEHOLDER
+  privateLinkServiceConnections:
+    - name: blob-connection
+      privateLinkServiceReference:
+        group: storage.azure.com
+        kind: StorageAccount
+        name: STORAGE_ACCOUNT_NAME_PLACEHOLDER
+      properties:
+        groupIds:
+          - blob
+---
+apiVersion: network.azure.com/v1api20220701
+kind: PrivateDnsZoneGroup
+metadata:
+  name: storageaccount-blob-dnszonegroup
+  namespace: default
+spec:
+  owner:
+    name: PE_NAME_PLACEHOLDER
+  privateDnsZoneConfigs:
+    - name: blob-zone
+      privateDnsZoneId: BLOB_PRIVATE_DNS_ZONE_PLACEHOLDER
+---
+apiVersion: insights.azure.com/v1api20210501preview
+kind: DiagnosticSetting
+metadata:
+  name: storageaccount-diagnostics
+  namespace: default
+spec:
+  owner:
+    armId: STORAGE_ACCOUNT_ARM_ID_PLACEHOLDER
+  logs:
+    - categoryGroup: allLogs
+      enabled: true
+  metrics:
+    - category: Transaction
+      enabled: true
+  workspaceId: LOG_ANALYTICS_WORKSPACE_ID_PLACEHOLDER

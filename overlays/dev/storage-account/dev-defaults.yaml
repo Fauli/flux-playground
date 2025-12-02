@@ -1,0 +1,10 @@
+apiVersion: storage.azure.com/v1api20230101
+kind: StorageAccount
+metadata:
+  name: storageaccount
+spec:
+  sku:
+    name: Standard_LRS
+  accessTier: Hot
+  tags:
+    environment: dev

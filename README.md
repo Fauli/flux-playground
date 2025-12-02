@@ -18,8 +18,16 @@ This repository solves these issues using a **layered Kustomize composition patt
 │                      INSTANCES                               │
 │  environments/dev/01/instances/keyvault-1/                  │
 │  - namePrefix, namespace, instance-specific config          │
+│  - Cross-resource replacements (PE↔Vault wiring)           │
 └─────────────────────────┬───────────────────────────────────┘
                           │ references
+                          ▼
+┌─────────────────────────────────────────────────────────────┐
+│                    COMPONENTS                                │
+│  components/azure/keyvault-wiring/                          │
+│  - ConfigMap → field replacements (shared across instances) │
+└─────────────────────────┬───────────────────────────────────┘
+                          │ included by
                           ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                      OVERLAYS                                │
@@ -48,15 +56,27 @@ flux-playground/
 │   ├── storage-account/
 │   └── managed-identity/
 │
+├── components/azure/               # Shared wiring logic
+│   ├── keyvault-wiring/
+│   │   └── kustomization.yaml      # ConfigMap → field replacements
+│   └── storage-account-wiring/
+│       └── kustomization.yaml
+│
 ├── overlays/                       # Environment-specific defaults
 │   ├── dev/
-│   │   └── keyvault/
-│   │       ├── kustomization.yaml  # References base + applies dev-defaults
-│   │       └── dev-defaults.yaml   # standard SKU, 30-day retention
+│   │   ├── keyvault/
+│   │   │   ├── kustomization.yaml  # References base + applies dev-defaults
+│   │   │   └── dev-defaults.yaml   # standard SKU, 30-day retention
+│   │   └── storage-account/
+│   │       ├── kustomization.yaml
+│   │       └── dev-defaults.yaml   # Standard_LRS
 │   └── prod/
-│       └── keyvault/
+│       ├── keyvault/
+│       │   ├── kustomization.yaml
+│       │   └── prod-defaults.yaml  # premium SKU, 90-day retention, purge protection
+│       └── storage-account/
 │           ├── kustomization.yaml
-│           └── prod-defaults.yaml  # premium SKU, 90-day retention, purge protection
+│           └── prod-defaults.yaml  # Standard_GRS
 │
 └── environments/                   # Per-cluster configurations
     ├── dev/
@@ -66,7 +86,8 @@ flux-playground/
     │   │       ├── keyvault-1/
     │   │       │   ├── kustomization.yaml
     │   │       │   └── instance.yaml
-    │   │       └── keyvault-2/
+    │   │       ├── keyvault-2/
+    │   │       └── storage-1/      # Storage account example
     │   └── 02/
     │       └── instances/keyvault-{1,2,3}/
     └── prod/
@@ -86,16 +107,14 @@ cp -r environments/dev/01/instances/keyvault-1 environments/dev/01/instances/key
 
 Update these fields:
 ```yaml
-# Change namePrefix to be unique
 namePrefix: dev01-kv3-
 
-# Update labels
 labels:
   - pairs:
       cluster: dev-01
       instance: keyvault-3
+    includeSelectors: false
 
-# Update configMapGenerator with your values
 configMapGenerator:
   - name: instance-config
     literals:
@@ -126,6 +145,165 @@ resources:
 
 ```bash
 kustomize build environments/dev/01
+```
+
+## Quick Start: Add a New Storage Account Instance
+
+### 1. Copy an existing instance
+
+```bash
+cp -r environments/dev/01/instances/storage-1 environments/dev/01/instances/storage-2
+```
+
+### 2. Edit `kustomization.yaml`
+
+Update these fields:
+```yaml
+namePrefix: dev01-st2-
+
+labels:
+  - pairs:
+      cluster: dev-01
+      instance: storage-2
+    includeSelectors: false
+
+configMapGenerator:
+  - name: instance-config
+    literals:
+      - azureName=stdev01app2                    # REQUIRED: Unique Azure SA name (3-24 chars, lowercase+numbers only)
+      - resourceGroup=your-resource-group
+      - subnetId=/subscriptions/.../subnets/private-endpoints
+      - blobPrivateDnsZoneId=/subscriptions/.../privatelink.blob.core.windows.net
+      - storageAccountArmId=/subscriptions/.../storageAccounts/stdev01app2
+      - logAnalyticsWorkspaceId=/subscriptions/.../workspaces/your-workspace
+```
+
+**Note**: Storage account names must be 3-24 characters, lowercase letters and numbers only, globally unique.
+
+### 3. Register in cluster kustomization
+
+Edit `environments/dev/01/kustomization.yaml`:
+```yaml
+resources:
+  - ./instances/storage-1
+  - ./instances/storage-2  # Add new instance
+```
+
+## Instance Structure
+
+### KeyVault Instance
+
+Each KeyVault instance `kustomization.yaml` has this structure:
+
+```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../../../../overlays/dev/keyvault      # Environment overlay
+
+components:
+  - ../../../../../components/azure/keyvault-wiring  # Shared replacements
+
+patches:
+  - path: instance.yaml                       # Instance-specific overrides
+
+namePrefix: dev01-kv1-
+namespace: dev
+
+labels:
+  - pairs:
+      cluster: dev-01
+      instance: keyvault-1
+    includeSelectors: false
+
+configMapGenerator:
+  - name: instance-config
+    literals:
+      - azureName=kv-dev01-app1
+      - resourceGroup=dev-resources
+      - tenantId=your-tenant-id
+      - subnetId=/subscriptions/.../subnets/private-endpoints
+      - privateDnsZoneId=/subscriptions/.../privatelink.vaultcore.azure.net
+
+# Cross-resource references (must be at instance level)
+replacements:
+  - source:
+      kind: PrivateEndpoint
+      name: keyvault-pe
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: PrivateDnsZoneGroup
+        fieldPaths:
+          - spec.owner.name
+  - source:
+      kind: Vault
+      name: keyvault
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: PrivateEndpoint
+        fieldPaths:
+          - spec.privateLinkServiceConnections.[name=keyvault-connection].privateLinkServiceReference.name
+```
+
+### Storage Account Instance
+
+Each Storage Account instance `kustomization.yaml` has this structure:
+
+```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../../../../overlays/dev/storage-account
+
+components:
+  - ../../../../../components/azure/storage-account-wiring
+
+patches:
+  - path: instance.yaml
+
+namePrefix: dev01-st1-
+namespace: dev
+
+labels:
+  - pairs:
+      cluster: dev-01
+      instance: storage-1
+    includeSelectors: false
+
+configMapGenerator:
+  - name: instance-config
+    literals:
+      - azureName=stdev01app1
+      - resourceGroup=dev-resources
+      - subnetId=/subscriptions/.../subnets/private-endpoints
+      - blobPrivateDnsZoneId=/subscriptions/.../privatelink.blob.core.windows.net
+      - storageAccountArmId=/subscriptions/.../storageAccounts/stdev01app1
+      - logAnalyticsWorkspaceId=/subscriptions/.../workspaces/dev-law
+
+# Cross-resource references (must be at instance level)
+replacements:
+  - source:
+      kind: StorageAccount
+      name: storageaccount
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: PrivateEndpoint
+        fieldPaths:
+          - spec.privateLinkServiceConnections.[name=blob-connection].privateLinkServiceReference.name
+  - source:
+      kind: PrivateEndpoint
+      name: storageaccount-blob-pe
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: PrivateDnsZoneGroup
+        fieldPaths:
+          - spec.owner.name
 ```
 
 ## Validation
@@ -168,12 +346,26 @@ spec:
 
 ### Why Bundle Resources in Base?
 
-Each base contains a complete deployable unit. For KeyVault, this means:
+Each base contains a complete deployable unit:
+
+**KeyVault** (`bases/azure/keyvault/`):
 - Vault
 - PrivateEndpoint
 - PrivateDnsZoneGroup
 
-This approach is simpler than using Kustomize Components when resources are **always deployed together**. Components are better suited for truly optional features.
+**Storage Account** (`bases/azure/storage-account/`):
+- StorageAccount
+- PrivateEndpoint (blob)
+- PrivateDnsZoneGroup
+- DiagnosticSetting
+
+This approach is simpler than splitting resources when they are **always deployed together**.
+
+### Why Use a Component for Wiring?
+
+The `keyvault-wiring` component contains replacements that wire ConfigMap values to resource fields. This avoids duplicating ~50 lines of replacement rules in every instance.
+
+**Why not put all replacements in the component?** Cross-resource references (PE↔Vault, DnsZoneGroup↔PE) must stay at the instance level because they need to run after `namePrefix` is applied. See [WIRING-SETUP.md](./WIRING-SETUP.md) for details.
 
 ### Why Nested Overlays?
 
@@ -217,31 +409,20 @@ configMapGenerator:
 
 If `spec.azureName` is not set, ASO defaults to using the Kubernetes name, which could cause conflicts when multiple instances exist.
 
-### Cross-Resource References
-
-When resources reference each other (e.g., PrivateDnsZoneGroup → PrivateEndpoint), use `replacements` to wire them after `namePrefix` is applied:
-
-```yaml
-replacements:
-  - source:
-      kind: PrivateEndpoint
-      name: keyvault-pe
-      fieldPath: metadata.name
-    targets:
-      - select:
-          kind: PrivateDnsZoneGroup
-        fieldPaths:
-          - spec.owner.name
-```
-
 ### Deprecated Features
 
 - `commonLabels` is deprecated → Use `labels` with `includeSelectors: false`
 
 ## Extending to New Resource Types
 
-1. Create base: `bases/azure/storage-account/` (include all related resources: SA + PE + DNS Zone Group)
-2. Create overlays: `overlays/dev/storage-account/`, `overlays/prod/storage-account/`
-3. Create instances: `environments/dev/01/instances/storage-app1/`
+1. Create base: `bases/azure/storage-account/` (include all related resources)
+2. Create wiring component: `components/azure/storage-account-wiring/`
+3. Create overlays: `overlays/dev/storage-account/`, `overlays/prod/storage-account/`
+4. Create instances: `environments/dev/01/instances/storage-app1/`
 
 Follow the same patterns as KeyVault.
+
+## Additional Documentation
+
+- [WIRING-SETUP.md](./WIRING-SETUP.md) - Detailed explanation of why the wiring structure exists
+- [COMPONENTS.md](./COMPONENTS.md) - Reference guide for Kustomize Components

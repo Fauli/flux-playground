@@ -1,0 +1,53 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../../../../overlays/dev/storage-account
+
+components:
+  - ../../../../../components/azure/storage-account-wiring
+
+patches:
+  - path: instance.yaml
+
+namePrefix: dev01-st1-
+namespace: dev
+
+labels:
+  - pairs:
+      cluster: dev-01
+      instance: storage-1
+    includeSelectors: false
+
+configMapGenerator:
+  - name: instance-config
+    literals:
+      - azureName=stdev01app1
+      - resourceGroup=dev-resources
+      - subnetId=/subscriptions/your-subscription-id/resourceGroups/dev-resources/providers/Microsoft.Network/virtualNetworks/dev-vnet/subnets/private-endpoints
+      - blobPrivateDnsZoneId=/subscriptions/your-subscription-id/resourceGroups/dev-resources/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net
+      - storageAccountArmId=/subscriptions/your-subscription-id/resourceGroups/dev-resources/providers/Microsoft.Storage/storageAccounts/stdev01app1
+      - logAnalyticsWorkspaceId=/subscriptions/your-subscription-id/resourceGroups/dev-resources/providers/Microsoft.OperationalInsights/workspaces/dev-law
+
+# Cross-resource references (must be at instance level - after namePrefix)
+replacements:
+  # PrivateEndpoint -> StorageAccount reference
+  - source:
+      kind: StorageAccount
+      name: storageaccount
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: PrivateEndpoint
+        fieldPaths:
+          - spec.privateLinkServiceConnections.[name=blob-connection].privateLinkServiceReference.name
+  # DnsZoneGroup -> PrivateEndpoint reference
+  - source:
+      kind: PrivateEndpoint
+      name: storageaccount-blob-pe
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: PrivateDnsZoneGroup
+        fieldPaths:
+          - spec.owner.name

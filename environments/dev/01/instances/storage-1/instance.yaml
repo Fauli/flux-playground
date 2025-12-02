@@ -1,0 +1,6 @@
+apiVersion: storage.azure.com/v1api20230101
+kind: StorageAccount
+metadata:
+  name: storageaccount
+  annotations:
+    azure.workload.io/purpose: "Storage account 1 for dev-01"

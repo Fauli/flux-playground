@@ -1,0 +1,81 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# This component provides the replacement wiring for Storage Account instances.
+# It connects the instance-config ConfigMap values to the resource fields.
+# Include this component in every Storage Account instance.
+
+replacements:
+  # Azure resource name (actual name in Azure)
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.azureName
+    targets:
+      - select:
+          kind: StorageAccount
+        fieldPaths:
+          - spec.azureName
+
+  # Resource group for all resources
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.resourceGroup
+    targets:
+      - select:
+          kind: StorageAccount
+        fieldPaths:
+          - spec.owner.name
+      - select:
+          kind: PrivateEndpoint
+        fieldPaths:
+          - spec.owner.name
+
+  # Subnet for Private Endpoint
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.subnetId
+    targets:
+      - select:
+          kind: PrivateEndpoint
+        fieldPaths:
+          - spec.subnet.reference.armId
+
+  # Private DNS Zone for blob endpoint
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.blobPrivateDnsZoneId
+    targets:
+      - select:
+          kind: PrivateDnsZoneGroup
+        fieldPaths:
+          - spec.privateDnsZoneConfigs.[name=blob-zone].privateDnsZoneId
+
+  # Storage Account ARM ID for Diagnostic Settings
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.storageAccountArmId
+    targets:
+      - select:
+          kind: DiagnosticSetting
+        fieldPaths:
+          - spec.owner.armId
+
+  # Log Analytics Workspace ID for Diagnostic Settings
+  - source:
+      kind: ConfigMap
+      name: instance-config
+      fieldPath: data.logAnalyticsWorkspaceId
+    targets:
+      - select:
+          kind: DiagnosticSetting
+        fieldPaths:
+          - spec.workspaceId
+
+  # NOTE: Cross-resource references (PE->SA, DnsZoneGroup->PE) must be
+  # defined at the INSTANCE level because they need to run AFTER namePrefix
+  # is applied. See instance kustomization.yaml for these replacements.

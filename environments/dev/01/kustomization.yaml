@@ -7,3 +7,4 @@ metadata:
 resources:
   - ./instances/keyvault-1
   - ./instances/keyvault-2
+  - ./instances/storage-1
