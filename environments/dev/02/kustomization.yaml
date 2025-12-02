@@ -1,0 +1,6 @@
+kind: Kustomization
+metadata:
+  name: azure-services-dev-01
+resources:
+  - ./keyvault.yaml
+  - ./keyvault-2.yaml

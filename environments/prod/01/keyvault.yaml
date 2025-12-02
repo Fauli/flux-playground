@@ -1,0 +1,15 @@
+# this will be an azure keyvault instance
+apiVersion: keyvault.azure.com/v1alpha1
+kind: KeyVault
+metadata:
+  name: prod-keyvault-1
+  namespace: prod
+spec:
+  location: eastus
+  resourceGroup: prod-resources-1
+  sku:
+    name: standard
+  tenantId: your-tenant-id
+  accessPolicies:
+    - tenantId: your-tenant-id
+      objectId: your-object-id      
